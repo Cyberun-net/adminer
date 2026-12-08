@@ -30,10 +30,6 @@ parameters:
 	reportWrongPhpDocTypeInVarTag: false # @var is used to narrow the type, e.g. PDOStatement to Result
 
 	ignoreErrors:
-		# need to fix
-		- "~Adminer\\\\Result.*mysqli_result~" # mysqli_result
-		- "~Function Adminer\\\\queries(_password)?\\(\\) never returns Adminer\\\\Result~" # mysqli_result
-
 		# not real problems
 		- identifier: include.fileNotFound # includes in include/ relative from index.php
 		- "~^Function mysql_~" # PHP < 7 functions
@@ -45,6 +41,9 @@ parameters:
 		-
 			identifier: greater.alwaysTrue # while ($q-- > 0), https://github.com/phpstan/phpstan/issues/15782
 			path: ../adminer/include/xxtea.inc.php
+		-
+			identifier: function.impossibleType
+			path: ../adminer/include/adminer.inc.php
 		- "~an unknown class OCI-?Lob~" # this looks like PHPStan bug
 		- "~^Variable \\$error might not be defined~" # declared in bootstrap.inc.php
 		- "~^Constant LANG not found~" # defined in lang.inc.php
@@ -94,6 +93,7 @@ parameters:
 		- ../adminer/adminer-plugins*
 		- ../adminer/designs.php
 		- ../editor/example.php
+		- ../adminer/drivers/remote-mysql-pdo.php # supplied third-party PDO transport
 
 	phpVersion:
 		min: 70100
