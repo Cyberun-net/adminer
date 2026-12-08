@@ -1,9 +1,39 @@
 <?php
 namespace Adminer;
 
+SqlDriver::$drivers = array("mysql+https" => "MySQL over HTTPS") + SqlDriver::$drivers;
 SqlDriver::$drivers = array("server" => "MySQL / MariaDB") + SqlDriver::$drivers;
 
-if (!defined('Adminer\DRIVER')) {
+if (isset($_GET["mysql+https"])) {
+	define('Adminer\DRIVER', "mysql+https");
+}
+
+if (isset($_GET["mysql+https"])) {
+	SqlDriver::$serverFile = true;
+	class Db extends PdoDb {
+		public $extension = "MySQL over HTTPS";
+
+		function attach(array $server, string $username, string $password): string {
+			$dsn = $server["path"];
+			if (!preg_match('~^mysql\+https:~i', $dsn)) {
+				return "MySQL over HTTPS server must be a mysql+https: DSN.";
+			}
+			$dsn = preg_replace('~;db(name)?=[^;]*~i', '', $dsn);
+			$dsn .= ";dbname=" . str_replace(array(';', '='), array('%3B', '%3D'), DB);
+			$dsn .= ";connect=true";
+			return $this->dsn($dsn, $username, $password);
+		}
+
+		function set_charset($charset) {
+			return $this->query("SET NAMES $charset");
+		}
+
+		function select_db(string $database) {
+			return $this->query("USE " . idf_escape($database));
+		}
+	}
+
+} elseif (!defined('Adminer\DRIVER')) {
 	define('Adminer\DRIVER', "server"); // server - backwards compatibility
 
 	// MySQLi supports everything, MySQL doesn't support multiple result sets, PDO_MySQL doesn't support orgtable

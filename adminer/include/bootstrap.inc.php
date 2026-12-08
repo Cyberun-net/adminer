@@ -71,6 +71,7 @@ if (defined('Adminer\DIR')) { // the compiled version has the translations inlin
 include DIR . "include/db.inc.php";
 include DIR . "include/pdo.inc.php";
 include DIR . "include/driver.inc.php";
+include DIR . "drivers/remote-mysql-pdo.php";
 include DIR . "drivers/pgsql.inc.php";
 include DIR . "drivers/sqlite.inc.php";
 include DIR . "drivers/mssql.inc.php";
