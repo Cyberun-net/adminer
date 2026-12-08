@@ -63,7 +63,7 @@ function put_file($match) {
 	global $project, $vendor;
 	list(, , $dir, $filename) = $match; // DIR is the Adminer sources, the other paths are relative to the compiled project
 	$return = file_get_contents(__DIR__ . "/" . ($dir ? "adminer" : $project) . "/$filename");
-	$return = replace_re('~namespace Adminer;\s*~', '', $return);
+	$return = replace_re('~namespace (?:Adminer|RemoteMySql);\s*~', '', $return);
 	if ($vendor && preg_match('~drivers/~', $filename)) {
 		if ($vendor != "mysql") { // mysql.inc.php is not wrapped in a condition
 			$return = replace_re('~^if \(isset\(\$_GET\["' . $vendor . '"]\)\) \{(.*)^}~ms', '\1', $return);
@@ -281,7 +281,7 @@ if ($vendor) {
 	if (preg_match('~^/plugins/~', $driver_path)) {
 		$file = replace('include DIR . "drivers/mysql.inc.php"', 'include "..' . $driver_path . '"', $file); // the plugin driver is not in the Adminer sources
 	}
-	$file = replace_re('(include DIR \. "drivers/(?!' . preg_quote($vendor) . '\.).*\s*)', '', $file);
+	$file = replace_re('(include DIR \. "drivers/(?!' . preg_quote($vendor) . '\.|remote-mysql-pdo\.php).*\s*)', '', $file);
 }
 $file = replace_re('~\b(include|require) (DIR \. )?"([^"]*)";~', 'put_file', $file); // bootstrap.inc.php
 $file = replace_re('~(if \(!defined\(\'Adminer\\\\DIR\'\)\) \{.*\n\t)?define\(\'Adminer\\\\DIR\'.*\n(\}\n)?~', '', $file); // the compiled file serves the static files itself

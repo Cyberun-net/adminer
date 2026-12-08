@@ -1,0 +1,142 @@
+name: Update from upstream Adminer
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      upstream_repo:
+        description: Upstream Adminer repository
+        required: true
+        default: vrana/adminer
+      upstream_branch:
+        description: Upstream branch
+        required: true
+        default: main
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync-and-create-pr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+          submodules: recursive
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: curl, json
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: |
+          composer install --no-interaction --prefer-dist
+
+      - name: Configure upstream and sync branch
+        env:
+          UPSTREAM_REPO: ${{ inputs.upstream_repo || 'vrana/adminer' }}
+          UPSTREAM_BRANCH: ${{ inputs.upstream_branch || 'main' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          git fetch upstream "${UPSTREAM_BRANCH}"
+          git fetch origin sync/adminer-upstream 2>/dev/null || true
+          if git show-ref --verify --quiet refs/remotes/origin/sync/adminer-upstream; then
+            git switch -C sync/adminer-upstream origin/sync/adminer-upstream
+            git merge main --no-edit
+          else
+            git switch -C sync/adminer-upstream main
+          fi
+          if git merge-base --is-ancestor "upstream/${UPSTREAM_BRANCH}" HEAD; then
+            echo "UPSTREAM_CHANGED=false" >> "$GITHUB_ENV"
+          else
+            git merge "upstream/${UPSTREAM_BRANCH}" --no-edit
+            echo "UPSTREAM_CHANGED=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Compile single-file Adminer
+        if: env.UPSTREAM_CHANGED == 'true'
+        run: |
+          rm -f adminer*.php editor*.php
+          php compile.php
+          COMPILED_FILE="$(find . -maxdepth 1 -type f -name 'adminer-*.php' | sort -V | tail -n 1)"
+          test -n "$COMPILED_FILE"
+          cp "$COMPILED_FILE" adminer.php
+          rm -f adminer-*.php
+          php -l adminer.php
+
+      - name: Run unit tests
+        if: env.UPSTREAM_CHANGED == 'true'
+        run: composer test
+
+      - name: Commit and push sync branch
+        if: env.UPSTREAM_CHANGED == 'true'
+        env:
+          UPSTREAM_REPO: ${{ inputs.upstream_repo || 'vrana/adminer' }}
+          UPSTREAM_BRANCH: ${{ inputs.upstream_branch || 'main' }}
+        run: |
+          git add -A
+          git add -f adminer.php
+          if git diff --cached --quiet; then
+            echo "UPSTREAM_CHANGED=false" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          UPSTREAM_SHA="$(git rev-parse "upstream/${UPSTREAM_BRANCH}")"
+          git commit -m "Adminer: Sync upstream ${UPSTREAM_SHA:0:12}"
+          git push origin HEAD:refs/heads/sync/adminer-upstream
+          echo "UPSTREAM_SHA=${UPSTREAM_SHA}" >> "$GITHUB_ENV"
+
+      - name: Create or update draft pull request
+        if: env.UPSTREAM_CHANGED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_REPO: ${{ inputs.upstream_repo || 'vrana/adminer' }}
+          UPSTREAM_BRANCH: ${{ inputs.upstream_branch || 'main' }}
+        run: |
+          cat > pr-body.md <<EOF
+          ## Summary
+
+          Synchronize this fork with [${UPSTREAM_REPO}](${UPSTREAM_REPO}) branch \`${UPSTREAM_BRANCH}\`.
+
+          - Upstream commit: \`${UPSTREAM_SHA}\`
+          - Rebuild the single-file PHP distribution as \`adminer.php\`
+          - Preserve the bundled MySQL over HTTPS transport
+
+          ## Verification
+
+          - Unit tests pass
+          - PHP syntax check passes for \`adminer.php\`
+          EOF
+
+          EXISTING_PR="$(gh pr list \
+            --repo "${GITHUB_REPOSITORY}" \
+            --head sync/adminer-upstream \
+            --base main \
+            --state open \
+            --json number \
+            --jq '.[0].number')"
+
+          if test -n "$EXISTING_PR"; then
+            gh pr edit "$EXISTING_PR" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --title "Adminer: Sync upstream ${UPSTREAM_SHA:0:12}" \
+              --body-file pr-body.md
+          else
+            gh pr create \
+              --repo "${GITHUB_REPOSITORY}" \
+              --draft \
+              --head sync/adminer-upstream \
+              --base main \
+              --title "Adminer: Sync upstream ${UPSTREAM_SHA:0:12}" \
+              --body-file pr-body.md
+          fi
