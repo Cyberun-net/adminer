@@ -2,10 +2,6 @@
 
 namespace RemoteMySql;
 
-if (!interface_exists('\PDODriverInterface')) {
-	eval('namespace { interface PDODriverInterface { public function connect(string $dsn, ?string $username = null, ?string $password = null, array $options = []): \PDO; } }');
-}
-
 interface TransportInterface
 {
 	public function request(array $payload): array;
